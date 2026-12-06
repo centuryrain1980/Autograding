@@ -1,0 +1,6 @@
+# 强制 Windows 批处理脚本使用 CRLF 换行
+# 否则 cmd 解析 .bat 时会因裸 LF 出现行粘连、命令截断，导致双击启动失效
+*.bat text eol=crlf
+
+# 其余文本文件不做换行转换
+* text=auto
