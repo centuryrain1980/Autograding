@@ -1,5 +1,5 @@
 {
-  "name": "AutoGrade Pro (Windows Edition)浏览器界面V1.1",
-  "description": "即装即用的Windows风格智能作业批改工具，支持批量OCR识别与AI自动评分。",
+  "name": "AutoGrade Pro V2.0",
+  "description": "智能作业批改工具，支持阿里云百炼、DeepSeek、智谱GLM、Kimi、豆包、混元、MiniMax等国产大模型，提供结构化多维度评分、AI复核、评价结论与改进建议。",
   "requestFramePermissions": []
 }

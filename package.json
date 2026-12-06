@@ -1,23 +1,30 @@
 {
-  "name": "autograde-pro-(windows-edition)浏览器界面v1.1",
+  "name": "autograde-pro",
   "private": true,
-  "version": "0.0.0",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@google/genai": "^3.7.0",
+    "exceljs": "^4.4.0",
+    "lucide-react": "^0.556.0",
+    "mammoth": "^1.9.0",
+    "pdfjs-dist": "^5.4.149",
     "react": "^19.2.1",
     "react-dom": "^19.2.1",
-    "react-router-dom": "^7.10.1",
-    "@google/genai": "^1.32.0",
-    "lucide-react": "^0.556.0"
+    "react-router-dom": "^7.10.1"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.1.13",
     "@types/node": "^22.14.0",
     "@vitejs/plugin-react": "^5.0.0",
+    "playwright": "^1.65.2",
+    "tailwindcss": "^4.1.13",
     "typescript": "~5.8.2",
     "vite": "^6.2.0"
   }
