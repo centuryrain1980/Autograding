@@ -398,16 +398,39 @@ npm run preview    # 预览生产构建
 
 ### 自动化测试
 
-需本地已安装 Chrome：
+端到端测试覆盖界面交互、批改流程、异常处理、持久化、历史查询、文件导出与教师改分，共 **182 项断言**。
+
+前置条件：本机已安装 Chrome，且开发服务器正在运行。
 
 ```bash
-node e2e_check.cjs      # 界面与交互：41 项
-node e2e_grading.cjs    # 批改全流程（mock 模型）：22 项
-node e2e_edge.cjs       # 异常场景：视觉拦截、鉴权失败、JSON 容错：10 项
-node e2e_persist.cjs    # 持久化：刷新后结果保留、清空：17 项
-node e2e_history.cjs    # 历史查询：搜索、排序、批次分组：29 项
-node e2e_export.cjs     # 导出文件夹：授权、自动写入、刷新续写：22 项
-node e2e_teacher.cjs    # 教师改分、Excel 列宽换行、手动模型名：41 项
+npm run dev      # 另开一个终端启动服务
+npm test         # 一条命令跑完全部 7 套测试
+```
+
+输出示例：
+
+```
+  运行中 界面与交互 ... 通过 41/41
+  运行中 批改全流程 ... 通过 22/22
+  运行中 异常场景 ... 通过 10/10
+  运行中 本地持久化 ... 通过 17/17
+  运行中 历史记录查询 ... 通过 29/29
+  运行中 导出文件夹 ... 通过 22/22
+  运行中 教师改分与 Excel ... 通过 41/41
+
+  套件 7/7 通过   断言 182 项
+```
+
+也可单独运行某一套（服务需处于运行状态）：
+
+```bash
+node e2e_check.cjs      # 界面与交互
+node e2e_grading.cjs    # 批改全流程（mock 模型）
+node e2e_edge.cjs       # 异常场景：视觉拦截、鉴权失败、JSON 容错
+node e2e_persist.cjs    # 持久化：刷新后结果保留、清空
+node e2e_history.cjs    # 历史查询：搜索、排序、批次分组
+node e2e_export.cjs     # 导出文件夹：授权、自动写入、刷新续写
+node e2e_teacher.cjs    # 教师改分、Excel 列宽换行、手动模型名
 ```
 
 ### 项目结构
@@ -418,6 +441,7 @@ node e2e_teacher.cjs    # 教师改分、Excel 列宽换行、手动模型名：
 ├── types.ts                   全部类型定义
 ├── index.css                  Tailwind 主题与自定义样式
 ├── assets/autograde.ico       应用图标
+├── run-tests.cjs              端到端测试统一入口（npm test）
 ├── 启动 AutoGrade Pro.bat      双击启动（Windows）
 ├── 停止 AutoGrade Pro.bat      双击停止（Windows）
 ├── components/
