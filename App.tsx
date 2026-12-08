@@ -24,6 +24,7 @@ import { getStudentInfo } from './services/gradingUtils';
 import {
   chooseExportDirectory, loadDirectoryHandle, clearDirectoryHandle,
   writeResultFile, ensurePermission, supportsDirectoryPicker,
+  readResultFiles, mergeRecoveredFiles,
   FileSystemDirectoryHandle,
 } from './services/fileExportService';
 
@@ -388,6 +389,33 @@ const GradingProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
     }));
   }, [persistFile]);
 
+  /**
+   * 从已授权的保存文件夹恢复批改结果。
+   *
+   * 适用于：换了电脑 / 换了浏览器 / 换了端口，IndexedDB 里的数据读不到，
+   * 但保存文件夹里还留着自动写出的 JSON 文件的情况。
+   */
+  const recoverFromFolder = useCallback(async () => {
+    const handle = exportDirRef.current;
+    if (!handle) return { added: 0, updated: 0, total: 0 };
+
+    const recovered = await readResultFiles(handle);
+    if (recovered.length === 0) return { added: 0, updated: 0, total: 0 };
+
+    const { files, added, updated } = mergeRecoveredFiles(recovered, filesRef.current);
+    setFiles(files);
+    // 恢复出来的记录也写回 IndexedDB，之后即可正常自动保存
+    for (const f of files) {
+      if (!f.id.startsWith('r')) continue;
+      await saveFile(f);
+    }
+    const stamp = new Date().toISOString();
+    setLastSavedAt(stamp);
+    await setMeta('lastSavedAt', stamp);
+
+    return { added, updated, total: recovered.length };
+  }, []);
+
   const updateSettings = useCallback((newSettings: Partial<AppSettings>) => {
     setSettings(prev => ({ ...prev, ...newSettings }));
   }, []);
@@ -472,6 +500,7 @@ const GradingProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
     exportDirHandle: exportDir ?? undefined,
     chooseExportDir,
     disableExportDir,
+    recoverFromFolder,
   };
 
   return (

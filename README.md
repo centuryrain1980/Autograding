@@ -431,6 +431,7 @@ node e2e_persist.cjs    # 持久化：刷新后结果保留、清空
 node e2e_history.cjs    # 历史查询：搜索、排序、批次分组
 node e2e_export.cjs     # 导出文件夹：授权、自动写入、刷新续写
 node e2e_teacher.cjs    # 教师改分、Excel 列宽换行、手动模型名
+node e2e_recover.cjs    # 从保存文件夹恢复批改记录
 ```
 
 ### 项目结构

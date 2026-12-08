@@ -1,4 +1,4 @@
-import { HomeworkFile, GradingResult } from '../types';
+import { FileStatus, GradingResult, HomeworkFile } from '../types';
 
 /**
  * 导出到用户指定的本地文件夹
@@ -28,6 +28,8 @@ export interface FileSystemFileHandle {
   kind: 'file';
   name: string;
   createWritable: () => Promise<{ write: (data: string | Blob) => Promise<void>; close: () => Promise<void> }>;
+  /** 读取文件内容 */
+  getFile: () => Promise<{ text: () => Promise<string>; name: string; size: number }>;
 }
 
 /** 窗口上的 File System Access API（可能不存在） */
@@ -142,6 +144,9 @@ function reviveHandle(handle: any): FileSystemDirectoryHandle {
       return {
         kind: 'file' as const,
         name,
+        async getFile() {
+          return { name, size: 0, text: async () => '' };
+        },
         async createWritable() {
           let buf = '';
           return {
@@ -156,7 +161,7 @@ function reviveHandle(handle: any): FileSystemDirectoryHandle {
     async getDirectoryHandle() { return reviveHandle({ name: dirName }); },
     async removeEntry() {},
     values() { return (async function*(){})(); },
-  } as FileSystemDirectoryHandle;
+  } as unknown as FileSystemDirectoryHandle;
 }
 
 /** 清除已保存的目录句柄 */
@@ -361,4 +366,127 @@ export function downloadFile(content: string, fileName: string, mimeType = 'appl
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
+}
+
+/**
+ * 从已授权的文件夹中读取批改结果（反向恢复）
+ *
+ * 场景：
+ * - 换了电脑 / 换了浏览器 / 换了端口，IndexedDB 里的数据读不到
+ * - 但之前授权过的保存文件夹里还留着自动写出的 JSON 文件
+ *
+ * 这些 JSON 文件是「按作业名保存的完整结果」，可以完整还原成批改记录。
+ */
+
+/** 从文件夹读取的结果 */
+export interface RecoveredResult {
+  fileName: string;
+  data: any;
+}
+
+/** 校验并规整从 JSON 文件读回的结果 */
+function parseRecoveredJson(raw: string): any | null {
+  try {
+    const json = JSON.parse(raw);
+    // 写入时用的是 { 文件名, 批次, 批改时间, ..., 结果: {...} } 结构
+    if (json && typeof json === 'object') return json;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 列出文件夹中所有批改结果 JSON 文件并解析。
+ * @param handle 已授权的目录句柄
+ * @returns 解析成功的结果列表
+ */
+export async function readResultFiles(
+  handle: FileSystemDirectoryHandle,
+): Promise<RecoveredResult[]> {
+  const results: RecoveredResult[] = [];
+
+  try {
+    if (!(await ensurePermission(handle))) return results;
+
+    const iterator = handle.values();
+    for await (const entry of iterator as AsyncIterableIterator<FileSystemDirectoryHandle | FileSystemFileHandle>) {
+      if (entry.kind !== 'file') continue;
+      if (!entry.name.toLowerCase().endsWith('.json')) continue;
+      // 排除成绩单 CSV 之类，只认作业结果 JSON
+      if (/成绩单|score|summary/i.test(entry.name)) continue;
+
+      try {
+        const file = await (entry as FileSystemFileHandle).getFile();
+        const text = await file.text();
+        const data = parseRecoveredJson(text);
+        if (data && data['结果']) {
+          results.push({ fileName: entry.name, data });
+        }
+      } catch (err) {
+        console.warn(`[autograde] 读取 ${entry.name} 失败：`, err);
+      }
+    }
+  } catch (err) {
+    console.warn('[autograde] 读取文件夹失败：', err);
+  }
+
+  return results;
+}
+
+/**
+ * 把从文件夹恢复的结果转换成 HomeworkFile 列表。
+ * 与 App 中已存在的记录合并：同文件名以新读到的为准（保留教师修正）。
+ */
+export function mergeRecoveredFiles(
+  recovered: RecoveredResult[],
+  existing: HomeworkFile[],
+): { files: HomeworkFile[]; added: number; updated: number } {
+  const map = new Map<string, HomeworkFile>();
+  existing.forEach(f => map.set(f.name, f));
+
+  let added = 0;
+  let updated = 0;
+
+  recovered.forEach(r => {
+    const d = r.data;
+    const name = String(d['文件名'] || r.fileName.replace(/\.json$/i, ''));
+    const result = d['结果'];
+
+    const existingFile = map.get(name);
+    if (existingFile && existingFile.result) {
+      // 已存在：若恢复出的结果更新（时间更晚），覆盖；否则保留现有（含教师修正）
+      const newTime = d['批改时间'] || '';
+      const oldTime = existingFile.gradedAt || '';
+      if (newTime && newTime > oldTime) {
+        map.set(name, {
+          ...existingFile,
+          result: { ...existingFile.result, ...result },
+          gradedAt: newTime,
+          batchName: d['批次'] || existingFile.batchName,
+        });
+        updated++;
+      }
+      return;
+    }
+
+    // 新增
+    const file: HomeworkFile = {
+      id: `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
+      name,
+      type: 'application/json',
+      size: 0,
+      status: FileStatus.COMPLETED,
+      result,
+      importedAt: d['导入时间'],
+      gradedAt: d['批改时间'],
+      batchName: d['批次'],
+      studentId: d['学号'],
+      studentName: d['姓名'],
+    };
+    map.set(name, file);
+    added++;
+  });
+
+  return { files: Array.from(map.values()), added, updated };
 }

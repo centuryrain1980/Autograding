@@ -250,4 +250,6 @@ export interface GradingContextType {
   chooseExportDir: () => Promise<boolean>;
   /** 取消导出文件夹，回到仅浏览器存储 */
   disableExportDir: () => Promise<void>;
+  /** 从已授权的保存文件夹恢复批改结果 */
+  recoverFromFolder: () => Promise<{ added: number; updated: number; total: number }>;
 }

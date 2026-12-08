@@ -2,12 +2,14 @@ import React, { useState } from 'react';
 import { useGrading } from '../App';
 import { DOMESTIC_PROVIDERS, GLOBAL_PROVIDERS, ProviderConfig } from '../constants';
 import { ModelProvider } from '../types';
-import { Eye, EyeOff, Check, X, Globe, MapPin, ExternalLink, Loader2, Search, FolderOpen, FolderCheck, HardDrive } from 'lucide-react';
+import { Eye, EyeOff, Check, X, Globe, MapPin, ExternalLink, Loader2, Search, FolderOpen, FolderCheck, HardDrive, History } from 'lucide-react';
 
 const SettingsView: React.FC = () => {
-  const { settings, updateSettings, exportDirReady, exportDirName, chooseExportDir, disableExportDir } = useGrading();
+  const { settings, updateSettings, exportDirReady, exportDirName, chooseExportDir, disableExportDir, recoverFromFolder } = useGrading();
   const [dirBusy, setDirBusy] = useState(false);
   const [dirMsg, setDirMsg] = useState('');
+  const [recoverBusy, setRecoverBusy] = useState(false);
+  const [recoverMsg, setRecoverMsg] = useState('');
   const [showKey, setShowKey] = useState(false);
   const [customModel, setCustomModel] = useState('');
   const [showManualModel, setShowManualModel] = useState(false);
@@ -200,12 +202,38 @@ const SettingsView: React.FC = () => {
                 <span className="text-green-700/80">（批改后自动生成同名 .json 文件）</span>
               </span>
             </div>
-            <button
-              onClick={async () => { await disableExportDir(); setDirMsg('已取消，改为仅保存在浏览器'); }}
-              className="text-xs px-3 py-1.5 border border-green-300 bg-white rounded hover:bg-green-100 transition-colors shrink-0"
-            >
-              取消该文件夹
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                onClick={async () => {
+                  setRecoverBusy(true);
+                  setRecoverMsg('');
+                  try {
+                    const r = await recoverFromFolder();
+                    if (r.total === 0) {
+                      setRecoverMsg('该文件夹中没有找到可恢复的批改结果 JSON 文件');
+                    } else {
+                      setRecoverMsg(`已从文件夹恢复 ${r.total} 条结果（新增 ${r.added} 条，更新 ${r.updated} 条）`);
+                    }
+                  } catch (err) {
+                    setRecoverMsg(`恢复失败：${err instanceof Error ? err.message : String(err)}`);
+                  } finally {
+                    setRecoverBusy(false);
+                  }
+                }}
+                disabled={recoverBusy}
+                title="从该文件夹中读取自动保存的 JSON 结果，恢复到批改记录列表"
+                className="text-xs px-3 py-1.5 border border-green-300 bg-white rounded hover:bg-green-100 transition-colors flex items-center gap-1 disabled:opacity-50"
+              >
+                {recoverBusy ? <Loader2 size={12} className="animate-spin" /> : <History size={12} />}
+                从文件夹恢复
+              </button>
+              <button
+                onClick={async () => { await disableExportDir(); setDirMsg('已取消，改为仅保存在浏览器'); }}
+                className="text-xs px-3 py-1.5 border border-green-300 bg-white rounded hover:bg-green-100 transition-colors shrink-0"
+              >
+                取消该文件夹
+              </button>
+            </div>
           </div>
         ) : (
           <div className="flex items-center gap-3 flex-wrap">
@@ -230,6 +258,19 @@ const SettingsView: React.FC = () => {
         )}
 
         {dirMsg && <p className="text-xs text-gray-500 mt-2">{dirMsg}</p>}
+        {recoverMsg && (
+          <p className={`text-xs mt-1 ${recoverMsg.includes('恢复') && !recoverMsg.includes('失败') ? 'text-green-700' : 'text-gray-600'}`}>
+            {recoverMsg}
+          </p>
+        )}
+
+        {!exportDirReady && (
+          <p className="text-xs text-gray-500 mt-3 leading-relaxed">
+            <span className="font-medium text-gray-600">换电脑后如何找回数据？</span>
+            先点击上方「选择保存文件夹」并授权到之前存放 JSON 文件的那个目录，
+            然后点「从文件夹恢复」即可把自动保存的结果重新载入批改记录。
+          </p>
+        )}
 
         <div className="mt-4 p-3 bg-gray-50 border border-gray-100 rounded-lg text-xs text-gray-600 leading-relaxed">
           <p className="flex items-start gap-1.5">
