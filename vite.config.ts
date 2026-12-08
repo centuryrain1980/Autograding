@@ -65,6 +65,14 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       chunkSizeWarningLimit: 1500,
+      rollupOptions: {
+        output: {
+          // exceljs 体积较大（约 1MB），单独分包，避免拖慢首屏
+          manualChunks: {
+            exceljs: ['exceljs'],
+          },
+        },
+      },
     },
   };
 });

@@ -17,6 +17,7 @@ const SUITES = [
   { file: 'e2e_export.cjs',  name: '导出文件夹' },
   { file: 'e2e_teacher.cjs', name: '教师改分与 Excel' },
   { file: 'e2e_update.cjs',  name: '应用内检查更新' },
+  { file: 'e2e_excel.cjs',   name: 'Excel 成绩单数字分列' },
 ];
 
 const PORT = 3000;

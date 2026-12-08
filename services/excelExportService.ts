@@ -1,20 +1,30 @@
-import type { HomeworkFile } from '../types';
+import ExcelJSLib from 'exceljs';
+import { FileStatus, GradingResult, HomeworkFile } from '../types';
 import {
   getFinalScore, getFinalMaxScore, getFinalVerdict,
-  getFinalSuggestions, getFinalDimensions, getStudentInfo, formatNumber, isGraded,
+  getFinalSuggestions, getFinalDimensions, getStudentInfo, isGraded,
 } from './gradingUtils';
 
 /**
  * 导出成绩单为 Excel（.xlsx）
  *
- * 使用 exceljs 而不是 CSV / SheetJS 的原因：
- * - CSV 不支持列宽与自动换行
- * - SheetJS 社区版不写入单元格样式（wrapText 会被丢弃）
- * - exceljs 原生支持列宽、自动换行、冻结表头、加粗、边框
+ * exceljs 是 CommonJS 包且体积较大（约 1MB）：
+ * - 这里用「顶层静态导入」，由 Vite 正确转换依赖路径；
+ * - 在 vite.config.ts 的 manualChunks 中单独分包，避免拖慢首屏。
  *
- * 列结构（按教师要求精简）：
- * 学号 | 姓名 | 各项评分 | 总分 | 总体评价 | 完善建议
+ * 注意：不能用运行时的 import('exceljs')，浏览器里会报
+ * "Failed to resolve module specifier"。
  */
+
+/** 从可能带「得分/满分」格式的字符串中提取数值。例：'35/40' -> 35 */
+function parseNumeric(raw: string | number | undefined): number | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : undefined;
+  const m = String(raw).match(/-?\d+(?:\.\d+)?/);
+  if (!m) return undefined;
+  const n = parseFloat(m[0]);
+  return Number.isFinite(n) ? n : undefined;
+}
 
 /** 中文按 2 个字符宽度计算 */
 function displayWidth(text: string): number {
@@ -26,11 +36,17 @@ function displayWidth(text: string): number {
 }
 
 /** 根据内容计算列宽（考虑换行后每段的最长长度） */
-function calcColumnWidth(values: string[], header: string, min: number, max: number): number {
+function calcColumnWidth(
+  values: (string | number | undefined)[],
+  header: string,
+  min: number,
+  max: number,
+): number {
   let width = displayWidth(header);
   for (const v of values) {
-    if (!v) continue;
-    for (const line of v.split('\n')) {
+    if (v === undefined || v === null || v === '') continue;
+    const text = String(v);
+    for (const line of text.split('\n')) {
       const w = displayWidth(line);
       if (w > width) width = w;
     }
@@ -47,12 +63,26 @@ export interface ExportOptions {
   sheetName?: string;
 }
 
+/** 取 exceljs 实例（CommonJS 包在不同打包路径下的挂载方式不同） */
+function getExcelJS(): any {
+  const lib: any = (ExcelJSLib as any)?.Workbook ? ExcelJSLib : (ExcelJSLib as any)?.default;
+  if (!lib?.Workbook) {
+    throw new Error('Excel 导出组件加载失败，请刷新页面后重试。');
+  }
+  return lib;
+}
+
 /**
- * 生成 Excel 工作簿并触发下载。
+ * 生成成绩单并触发下载。
+ *
+ * 列结构：学号 | 姓名 | 各维度(得分/满分两列) | 总得分 | 满分 | 总体评价 | 完善建议
+ * 所有分数均为数字类型，可在 Excel 中直接求和、排序、筛选。
  */
-export async function exportToExcel(files: HomeworkFile[], options: ExportOptions = {}): Promise<void> {
-  // exceljs 体积较大（约 1MB），按需动态加载，不影响首屏
-  const ExcelJS = (await import('exceljs')).default;
+export async function exportToExcel(
+  files: HomeworkFile[],
+  options: ExportOptions = {},
+): Promise<void> {
+  const ExcelJS = getExcelJS();
 
   const source = options.files ?? files;
   const graded = source.filter(isGraded);
@@ -68,33 +98,35 @@ export async function exportToExcel(files: HomeworkFile[], options: ExportOption
     });
   });
 
+  // ---------- 组装表头 ----------
+  // 各维度与总分都拆成「得分 + 满分」两列，值为数字，便于直接求和、排序、筛选
+  const headerRow: string[] = ['学号', '姓名'];
+  dimensionNames.forEach(n => headerRow.push(`${n}-得分`, `${n}-满分`));
+  headerRow.push('总得分', '满分', '总体评价', '完善建议');
+
   // ---------- 组装数据 ----------
-  const headerRow: string[] = ['学号', '姓名', ...dimensionNames, '总分', '总体评价', '完善建议'];
-  const dataRows: string[][] = [];
+  const dataRows: (string | number | undefined)[][] = [];
 
   graded.forEach(f => {
     const r = f.result!;
     const { studentId, studentName } = getStudentInfo(f);
     const dims = getFinalDimensions(r);
 
-    const row: string[] = [studentId, studentName];
+    const row: (string | number | undefined)[] = [studentId, studentName];
 
-    // 各项评分：显示「得分/满分」
+    // 各项评分：拆成「得分」「满分」两列，均为数字
     dimensionNames.forEach(name => {
       const d = dims.find(x => x.name === name);
       if (!d) {
-        row.push('');
+        row.push(undefined, undefined);
         return;
       }
-      let cell = d.score ?? '';
-      if (d.maxScore) cell = `${cell}/${d.maxScore}`;
-      row.push(cell);
+      row.push(parseNumeric(d.score), parseNumeric(d.maxScore));
     });
 
-    // 总分：以教师修正为准，未修正则用模型复核后的最终分
-    const score = getFinalScore(r);
-    const max = getFinalMaxScore(r);
-    row.push(score !== undefined ? `${formatNumber(score)}${max ? `/${formatNumber(max)}` : ''}` : (r.score ?? ''));
+    // 总分：拆成「总得分」「满分」两列，均为数字
+    // 以教师修正为准，未修正则用模型复核后的最终分
+    row.push(getFinalScore(r), getFinalMaxScore(r));
 
     row.push(getFinalVerdict(r));
     row.push(getFinalSuggestions(r));
@@ -134,7 +166,7 @@ export async function exportToExcel(files: HomeworkFile[], options: ExportOption
     row.eachCell((cell, colNumber) => {
       cell.alignment = {
         vertical: 'top',
-        horizontal: colNumber <= 2 || colNumber === headerRow.length - 3 ? 'center' : 'left',
+        horizontal: colNumber <= 2 ? 'center' : 'left',
         wrapText: true, // 自动换行
       };
       cell.border = {
@@ -147,18 +179,21 @@ export async function exportToExcel(files: HomeworkFile[], options: ExportOption
   });
 
   // ---------- 列宽 ----------
+  // 索引：0 学号 | 1 姓名 | 之后每维度两列 | 末两列为总得分/满分 | 最后两列为评价文字
+  const dimColEnd = 2 + dimensionNames.length * 2;
+  const scoreCol = dimColEnd;      // 总得分
+  const maxCol = dimColEnd + 1;    // 满分
+
   headerRow.forEach((h, i) => {
     const colValues = dataRows.map(r => r[i] ?? '');
     let min: number;
     let max: number;
-    if (i === 0) { min = 10; max = 18; }              // 学号
-    else if (i === 1) { min = 9; max = 14; }          // 姓名
-    else if (i < 2 + dimensionNames.length) { min = 12; max = 24; } // 各项评分
-    else if (i === 2 + dimensionNames.length) { min = 12; max = 16; } // 总分
-    else { min = 32; max = 60; }                      // 总体评价 / 完善建议
+    if (i === 0) { min = 10; max = 18; }                    // 学号
+    else if (i === 1) { min = 9; max = 14; }                 // 姓名
+    else if (i <= maxCol) { min = 9; max = 16; }             // 各维度得分/满分、总得分、满分
+    else { min = 32; max = 60; }                             // 总体评价 / 完善建议
     // exceljs 会把相邻且宽度相同的列合并成一个 <col> 定义，
-    // 读回来就看不出各列独立的宽度。这里给每列加一个极小的唯一偏移，
-    // 既保证列宽按内容计算，又不会被合并。
+    // 读回来就看不出各列独立的宽度。这里给每列加一个极小的唯一偏移。
     const base = calcColumnWidth(colValues, h, min, max);
     ws.getColumn(i + 1).width = Math.round((base + i * 0.05) * 100) / 100;
   });
@@ -167,11 +202,10 @@ export async function exportToExcel(files: HomeworkFile[], options: ExportOption
   dataRows.forEach((rowData, idx) => {
     let maxLines = 1;
     rowData.forEach((v) => {
-      if (!v) return;
-      const lines = v.split('\n').length;
+      if (v === undefined || v === null || v === '') return;
+      const lines = String(v).split('\n').length;
       if (lines > maxLines) maxLines = lines;
     });
-    // 每一行约 15 磅，按行数给高度（设上限避免过高）
     ws.getRow(idx + 2).height = Math.min(160, Math.max(20, maxLines * 15));
   });
 
@@ -207,26 +241,28 @@ export function exportToCSV(files: HomeworkFile[]): void {
     });
   });
 
+  // 与 Excel 导出一致：各维度与总分都拆成「得分 + 满分」两列
+  const headers: string[] = ['学号', '姓名'];
+  dimensionNames.forEach(n => headers.push(`${n}-得分`, `${n}-满分`));
+  headers.push('总得分', '满分', '总体评价', '完善建议');
+
   const esc = (v: unknown): string => {
-    const s = v === undefined || v === null ? '' : String(v);
+    if (v === undefined || v === null) return '';
+    const s = String(v);
     return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
 
-  const headers = ['学号', '姓名', ...dimensionNames, '总分', '总体评价', '完善建议'];
   const rows = graded.map(f => {
     const r = f.result!;
     const { studentId, studentName } = getStudentInfo(f);
     const dims = getFinalDimensions(r);
-    const row: string[] = [studentId, studentName];
+    const row: (string | number | undefined)[] = [studentId, studentName];
     dimensionNames.forEach(name => {
       const d = dims.find(x => x.name === name);
-      row.push(d ? `${d.score ?? ''}${d.maxScore ? `/${d.maxScore}` : ''}` : '');
+      row.push(d ? parseNumeric(d.score) : undefined, d ? parseNumeric(d.maxScore) : undefined);
     });
-    const score = getFinalScore(r);
-    const max = getFinalMaxScore(r);
-    row.push(score !== undefined ? `${formatNumber(score)}${max ? `/${formatNumber(max)}` : ''}` : '');
-    row.push(getFinalVerdict(r));
-    row.push(getFinalSuggestions(r));
+    row.push(getFinalScore(r), getFinalMaxScore(r));
+    row.push(getFinalVerdict(r), getFinalSuggestions(r));
     return row;
   });
 

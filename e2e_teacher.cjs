@@ -180,17 +180,21 @@ fs.mkdirSync(DL_DIR, { recursive: true });
   const header = ws.getRow(1).values.filter(Boolean).map(String);
   check('Excel 表头含学号', header.includes('学号'), header.join('|'));
   check('Excel 表头含姓名', header.includes('姓名'), '');
-  check('Excel 表头含各维度评分', header.includes('准确性') && header.includes('逻辑思维'), '');
-  check('Excel 表头含总分', header.includes('总分'), '');
+  check('Excel 表头含各维度评分', header.includes('准确性-得分') && header.includes('逻辑思维-得分'), '');
+  check('Excel 表头含总得分与满分两列', header.includes('总得分') && header.includes('满分'), '');
   check('Excel 表头含总体评价', header.includes('总体评价'), '');
   check('Excel 表头含完善建议', header.includes('完善建议'), '');
-  check('列结构精简（仅学号/姓名/维度/总分/评价/建议）',
+  check('表头不含斜杠格式', !header.some(h => h.includes('/')), '');
+  check('列结构精简（仅学号/姓名/维度得分/满分/总得分/满分/评价/建议）',
     header[0] === '学号' && header[1] === '姓名' &&
-    header[header.length - 3] === '总分' &&
+    header[header.length - 4] === '总得分' &&
+    header[header.length - 3] === '满分' &&
     header[header.length - 2] === '总体评价' &&
-    header[header.length - 1] === '完善建议' &&
-    !header.some(h => ['失分点','优点','不足','置信度','教师批注','使用模型','批改时间','批次','状态','文件名'].includes(h)),
+    header[header.length - 1] === '完善建议',
     `实际 ${header.length} 列: ${header.join('|')}`);
+  check('不含多余信息列',
+    !header.some(h => ['失分点','优点','不足','置信度','教师批注','使用模型','批改时间','批次','状态','文件名'].includes(h)),
+    header.join('|'));
 
   // 列宽
   const widths = ws.columns.map(c => c.width);
@@ -211,16 +215,32 @@ fs.mkdirSync(DL_DIR, { recursive: true });
   // 数据内容
   const allRows = [];
   for (let r = 2; r <= ws.rowCount; r++) {
-    allRows.push(ws.getRow(r).values.filter(Boolean).map(String));
+    // exceljs 的 row.values 是 1-based 稀疏数组，直接按列号取值
+    const row = ws.getRow(r);
+    const arr = [];
+    arr.__rowNum = r;
+    for (let c = 1; c <= header.length; c++) {
+      const v = row.getCell(c).value;
+      arr.push(v === undefined || v === null ? '' : v);
+    }
+    allRows.push(arr);
   }
   const zhangRow = allRows.find(r => r[0] === '20240101');
   const liRow2 = allRows.find(r => r[0] === '20240102');
+  // 从工作簿直接按列名取原始值（保留数字类型，不经字符串转换）
+  const cellOf = (row, name) => {
+    const idx = header.indexOf(name) + 1;
+    if (!row) return undefined;
+    const raw = ws.getRow(row.__rowNum).getCell(idx).value;
+    return raw === undefined || raw === null ? undefined : raw;
+  };
   check('学号列有值', !!zhangRow, JSON.stringify(allRows.map(r=>r[0])));
   check('姓名列有值', zhangRow && zhangRow[1] === '张三', zhangRow ? zhangRow[1] : '');
-  check('被修改的那份总分为教师修正值 88', liRow2 && liRow2.includes('88/100'), liRow2 ? liRow2.join('|') : '');
-  check('被修改的维度用教师修正值 36/40', liRow2 && liRow2.includes('36/40'), liRow2 ? liRow2.join('|') : '');
-  check('未修改的那份保持模型分 70/100', zhangRow && zhangRow.includes('70/100'), zhangRow ? zhangRow.join('|') : '');
-  check('导出中不含被撤销的旧分数混入', !liRow2?.includes('70/100'), liRow2 ? liRow2.join('|') : '');
+  check('被修改的那份总分为教师修正值 88（数字）', cellOf(liRow2, '总得分') === 88, String(cellOf(liRow2, '总得分')));
+  check('被修改的维度用教师修正值 36（数字）', cellOf(liRow2, '准确性-得分') === 36, String(cellOf(liRow2, '准确性-得分')));
+  check('满分列为数字 100', cellOf(liRow2, '满分') === 100, String(cellOf(liRow2, '满分')));
+  check('未修改的那份保持模型分 70（数字）', cellOf(zhangRow, '总得分') === 70, String(cellOf(zhangRow, '总得分')));
+  check('导出中不含被撤销的旧分数混入', cellOf(liRow2, '总得分') !== 70, String(cellOf(liRow2, '总得分')));
 
   // 统计口径：仪表板平均分应为修正后的
   await page.click('a[href="#/"]');
