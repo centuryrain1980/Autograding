@@ -92,7 +92,21 @@ Windows 用户可以直接双击项目目录里的：
 
 > 想在桌面放图标：右键 `启动 AutoGrade Pro.bat` → 发送到 → 桌面快捷方式。
 
-### 方式二：命令行
+### 方式二：一键更新（推荐）
+
+项目目录下的 **`更新 AutoGrade Pro.bat`**，双击即可把程序更新到 GitHub 上的最新版。
+
+它会自动完成五步：
+
+1. 检查 Node.js 与 Git 是否可用
+2. 检查本地项目状态（自动识别远程分支名，兼容 main / master）
+3. 备份本地配置文件到 `.update-backup\`
+4. 从 GitHub 拉取最新版并显示本次更新内容
+5. 依赖清单有变化时自动重新安装
+
+> **批改结果与设置不会因更新而丢失** —— 它们保存在浏览器本地和配置文件中，与程序代码相互独立。
+
+### 方式三：命令行
 
 ```bash
 npm install     # 首次运行，安装依赖
@@ -100,6 +114,13 @@ npm run dev     # 启动开发服务器
 ```
 
 浏览器打开 http://localhost:3000
+
+命令行更新：
+
+```bash
+git pull origin main
+npm install      # 若 package.json 有变化
+```
 
 ### 环境要求
 
@@ -364,6 +385,14 @@ A：模型 ID 可能已下线。到厂商官网确认最新模型名，在设置
 **Q：扣费太快？**
 A：开启「第二阶段复核」会让 API 消耗约翻倍。预算紧张可在「评分标准」页关掉它，或先用小批量试跑。
 
+**Q：怎么更新到最新版？**
+A：双击项目目录下的「更新 AutoGrade Pro.bat」。若提示无法连接 GitHub，说明网络需要代理，
+可在项目目录执行 `git config http.proxy http://127.0.0.1:7890`（把端口换成你的代理端口）后重试。
+
+**Q：更新会覆盖我的配置吗？**
+A：不会。评分标准、模型设置等保存在浏览器本地与 `.env.local` 中，更新前还会自动备份到 `.update-backup\`。
+唯一需要注意的是：**API Key 不会跨电脑同步**，换了电脑需在「系统设置」重新填写。
+
 **Q：换电脑后记录还在吗？**
 A：不在。数据存在浏览器本地。请及时导出 Excel 备份。
 
@@ -445,6 +474,8 @@ node e2e_recover.cjs    # 从保存文件夹恢复批改记录
 ├── run-tests.cjs              端到端测试统一入口（npm test）
 ├── 启动 AutoGrade Pro.bat      双击启动（Windows）
 ├── 停止 AutoGrade Pro.bat      双击停止（Windows）
+├── 更新 AutoGrade Pro.bat      双击更新到最新版（Windows）
+├── update.cjs                 更新脚本的实际逻辑
 ├── components/
 │   ├── Layout.tsx             侧边栏布局
 │   ├── Dashboard.tsx          仪表盘、班级薄弱点分析
