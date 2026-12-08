@@ -1,6 +1,20 @@
 /**
  * 持久化专项验证：批改后刷新页面，结果是否仍在。
  */
+
+// 清理测试截图（避免越积越多）
+// 注册到 exit 事件，覆盖正常结束、异常退出、process.exit 等所有路径
+function cleanupShots() {
+  try {
+    const fs = require('node:fs');
+    fs.readdirSync(__dirname)
+      .filter(f => /^shot_.*\.png$/.test(f))
+      .forEach(f => { try { fs.unlinkSync(f); } catch { /* 忽略占用中的文件 */ } });
+  } catch { /* 清理失败不影响测试 */ }
+}
+cleanupShots();
+process.on('exit', cleanupShots);
+
 const { chromium } = require('playwright');
 const http = require('http');
 

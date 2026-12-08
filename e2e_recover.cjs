@@ -2,6 +2,20 @@
  * 从保存文件夹恢复批改结果的验证。
  * 模拟场景：IndexedDB 为空，但授权文件夹里留有自动写出的 JSON 结果文件。
  */
+
+// 清理测试截图（避免越积越多）
+// 注册到 exit 事件，覆盖正常结束、异常退出、process.exit 等所有路径
+function cleanupShots() {
+  try {
+    const fs = require('node:fs');
+    fs.readdirSync(__dirname)
+      .filter(f => /^shot_.*\.png$/.test(f))
+      .forEach(f => { try { fs.unlinkSync(f); } catch { /* 忽略占用中的文件 */ } });
+  } catch { /* 清理失败不影响测试 */ }
+}
+cleanupShots();
+process.on('exit', cleanupShots);
+
 const { chromium } = require('playwright');
 const http = require('http');
 const path = require('path');

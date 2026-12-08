@@ -1,6 +1,20 @@
 /**
  * 批改流程验证：用 mock 模型服务检验两阶段评分、JSON 解析、结果展示。
  */
+
+// 清理测试截图（避免越积越多）
+// 注册到 exit 事件，覆盖正常结束、异常退出、process.exit 等所有路径
+function cleanupShots() {
+  try {
+    const fs = require('node:fs');
+    fs.readdirSync(__dirname)
+      .filter(f => /^shot_.*\.png$/.test(f))
+      .forEach(f => { try { fs.unlinkSync(f); } catch { /* 忽略占用中的文件 */ } });
+  } catch { /* 清理失败不影响测试 */ }
+}
+cleanupShots();
+process.on('exit', cleanupShots);
+
 const { chromium } = require('playwright');
 const http = require('http');
 
