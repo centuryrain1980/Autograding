@@ -16,6 +16,7 @@ const SUITES = [
   { file: 'e2e_history.cjs', name: '历史记录查询' },
   { file: 'e2e_export.cjs',  name: '导出文件夹' },
   { file: 'e2e_teacher.cjs', name: '教师改分与 Excel' },
+  { file: 'e2e_update.cjs',  name: '应用内检查更新' },
 ];
 
 const PORT = 3000;

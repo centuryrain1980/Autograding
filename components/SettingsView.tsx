@@ -1,8 +1,12 @@
 import React, { useState } from 'react';
 import { useGrading } from '../App';
 import { DOMESTIC_PROVIDERS, GLOBAL_PROVIDERS, ProviderConfig } from '../constants';
+import {
+  checkForUpdate, downloadLatestZip, openRepoPage,
+  formatCommitDate, LOCAL_VERSION, UpdateInfo,
+} from '../services/updateService';
 import { ModelProvider } from '../types';
-import { Eye, EyeOff, Check, X, Globe, MapPin, ExternalLink, Loader2, Search, FolderOpen, FolderCheck, HardDrive, History } from 'lucide-react';
+import { Eye, EyeOff, Check, X, Globe, MapPin, ExternalLink, Loader2, Search, FolderOpen, FolderCheck, HardDrive, History, Download, RefreshCw, Sparkles } from 'lucide-react';
 
 const SettingsView: React.FC = () => {
   const { settings, updateSettings, exportDirReady, exportDirName, chooseExportDir, disableExportDir, recoverFromFolder } = useGrading();
@@ -10,6 +14,8 @@ const SettingsView: React.FC = () => {
   const [dirMsg, setDirMsg] = useState('');
   const [recoverBusy, setRecoverBusy] = useState(false);
   const [recoverMsg, setRecoverMsg] = useState('');
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
+  const [updateBusy, setUpdateBusy] = useState(false);
   const [showKey, setShowKey] = useState(false);
   const [customModel, setCustomModel] = useState('');
   const [showManualModel, setShowManualModel] = useState(false);
@@ -182,6 +188,151 @@ const SettingsView: React.FC = () => {
             {isCustom && <Check size={16} className="text-fluent-primary shrink-0" />}
           </div>
         </button>
+      </section>
+
+      {/* 应用更新 */}
+      <section className="bg-white rounded-xl border border-fluent-border p-6">
+        <div className="flex items-start justify-between gap-3 flex-wrap">
+          <div>
+            <h3 className="font-semibold text-gray-800 mb-1 flex items-center gap-2">
+              应用更新
+              {updateInfo?.hasUpdate && (
+                <span className="text-[11px] px-2 py-0.5 bg-amber-100 text-amber-800 rounded font-medium">
+                  有新版本
+                </span>
+              )}
+            </h3>
+            <p className="text-sm text-gray-500">
+              当前版本：
+              {LOCAL_VERSION.version ? `v${LOCAL_VERSION.version}` : '未知'}
+              {LOCAL_VERSION.commit && (
+                <span className="text-gray-400"> · {LOCAL_VERSION.commit}</span>
+              )}
+            </p>
+          </div>
+          <button
+            onClick={async () => {
+              setUpdateBusy(true);
+              setUpdateInfo(null);
+              try {
+                const info = await checkForUpdate();
+                setUpdateInfo(info);
+              } finally {
+                setUpdateBusy(false);
+              }
+            }}
+            disabled={updateBusy}
+            className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors flex items-center gap-2 text-sm font-medium disabled:opacity-50 shrink-0"
+          >
+            {updateBusy ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />}
+            {updateBusy ? '检查中...' : '检查更新'}
+          </button>
+        </div>
+
+        {/* 检查结果 */}
+        {updateInfo && (
+          <div className={`mt-4 p-4 rounded-lg border ${
+            updateInfo.error
+              ? 'border-amber-200 bg-amber-50'
+              : updateInfo.hasUpdate
+                ? 'border-amber-200 bg-amber-50'
+                : 'border-green-200 bg-green-50'
+          }`}>
+            {updateInfo.error ? (
+              <div className="text-sm text-amber-800">
+                <p className="font-medium">{updateInfo.rateLimited ? 'GitHub 接口暂时受限' : '无法自动检测版本'}</p>
+                <p className="mt-1">{updateInfo.error}</p>
+                <div className="mt-3 flex items-center gap-2 flex-wrap">
+                  <button
+                    onClick={downloadLatestZip}
+                    className="text-xs px-3 py-1.5 bg-fluent-primary text-white rounded hover:bg-fluent-primaryHover transition-colors flex items-center gap-1"
+                  >
+                    <Download size={13} /> 下载最新版 ZIP
+                  </button>
+                  <button
+                    onClick={openRepoPage}
+                    className="text-xs px-3 py-1.5 border border-amber-300 bg-white rounded hover:bg-amber-100 transition-colors"
+                  >
+                    打开项目主页
+                  </button>
+                </div>
+              </div>
+            ) : updateInfo.hasUpdate ? (
+              <div>
+                <p className="text-sm text-amber-900 font-medium flex items-center gap-1.5">
+                  <Sparkles size={15} />
+                  发现新版本 {updateInfo.latestCommit}
+                  {updateInfo.latestDate && (
+                    <span className="font-normal text-amber-700">（{formatCommitDate(updateInfo.latestDate)}）</span>
+                  )}
+                </p>
+                {updateInfo.latestTitle && (
+                  <p className="text-xs text-amber-800 mt-1">最新内容：{updateInfo.latestTitle}</p>
+                )}
+
+                {updateInfo.changes.length > 0 && (
+                  <details className="mt-3">
+                    <summary className="text-xs text-amber-800 cursor-pointer select-none">
+                      查看最近 {updateInfo.changes.length} 条更新内容
+                    </summary>
+                    <ul className="mt-2 space-y-1">
+                      {updateInfo.changes.map(c => (
+                        <li key={c.sha} className="text-[11px] text-amber-800 leading-relaxed">
+                          <span className="opacity-70">{c.sha}</span>
+                          {' '}{c.title}
+                          {c.date && <span className="opacity-60"> · {formatCommitDate(c.date)}</span>}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+
+                <div className="mt-3 flex items-center gap-2 flex-wrap">
+                  <button
+                    onClick={downloadLatestZip}
+                    className="text-xs px-3 py-1.5 bg-fluent-primary text-white rounded hover:bg-fluent-primaryHover transition-colors flex items-center gap-1"
+                  >
+                    <Download size={13} /> 下载最新版 ZIP
+                  </button>
+                  <button
+                    onClick={openRepoPage}
+                    className="text-xs px-3 py-1.5 border border-amber-300 bg-white rounded hover:bg-amber-100 transition-colors flex items-center gap-1"
+                  >
+                    <ExternalLink size={12} /> 项目主页
+                  </button>
+                </div>
+
+                <p className="text-[11px] text-amber-800 mt-3 leading-relaxed">
+                  <span className="font-medium">推荐方式：</span>
+                  双击项目目录下的「<b>更新 AutoGrade Pro.bat</b>」——
+                  它会自动拉取新版并按需重装依赖，无需手动解压覆盖。
+                  <br />
+                  若要手动更新：下载 ZIP 后解压覆盖到项目目录（保留 <code className="bg-amber-100 px-1 rounded">node_modules</code> 更快），
+                  然后重新运行「启动 AutoGrade Pro.bat」。
+                  <br />
+                  <span className="opacity-80">批改结果与设置保存在浏览器本地，更新不会丢失。</span>
+                </p>
+              </div>
+            ) : (
+              <div>
+                <p className="text-sm text-green-800 font-medium flex items-center gap-1.5">
+                  <Check size={15} /> 已是最新版本
+                </p>
+                {updateInfo.latestDate && (
+                  <p className="text-xs text-green-700 mt-1">版本时间：{formatCommitDate(updateInfo.latestDate)}</p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 未检查时的引导 */}
+        {!updateInfo && (
+          <p className="text-xs text-gray-500 mt-3 leading-relaxed">
+            点「检查更新」可对比 GitHub 上的最新版本。
+            也可以随时双击项目目录下的「<b>更新 AutoGrade Pro.bat</b>」完成更新（会自动装依赖）。
+          </p>
+        )}
       </section>
 
       {/* 保存位置 */}
